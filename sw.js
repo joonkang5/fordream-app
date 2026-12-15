@@ -1,6 +1,6 @@
 /* 앱 화면은 저장해 두고(오프라인에서도 열림), 공고 자료(data.enc.json)는 항상 새로 받는다.
    PC가 보낸 '새 공고' 알림(웹 푸시)을 받아 보여 주고, 누르면 오늘 공고 화면을 연다. */
-const VER = 'fdm-v4';
+const VER = 'fdm-v7';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -33,7 +33,11 @@ self.addEventListener('notificationclick', e => {
   const target = new URL((e.notification.data && e.notification.data.url) || './#/today', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
     for (const c of list) {
-      if (c.url.startsWith(self.registration.scope) && 'focus' in c) { c.navigate(target).catch(() => {}); return c.focus(); }
+      if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+        const hash = new URL(target).hash;
+        c.postMessage({go: hash});                       // 열려 있는 앱은 그 공고로 화면만 이동(다시 잠금 없음)
+        return c.focus();
+      }
     }
     return self.clients.openWindow(target);
   }));
