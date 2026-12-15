@@ -1,5 +1,5 @@
 /* 앱 화면은 저장해 두고(오프라인에서도 열림), 공고 자료(data.enc.json)는 항상 새로 받는다. */
-const VER = 'fdm-v1';
+const VER = 'fdm-v2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
