@@ -8,11 +8,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="공고모니터">
+<meta name="apple-mobile-web-app-title" content="공고알리미">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>공고 모니터</title>
+<title>공고 알리미</title>
 <style>
 :root{--navy:#1f3b5b;--navy2:#2c5282;--bg:#f2f4f7;--card:#fff;--ink:#1d2430;--sub:#5b6573;--line:#e3e6ea;
  --p1:#c62828;--p2:#ef6c00;--p3:#546e7a;--ok:#1b5e20;--warn:#e65100;--bad:#b71c1c;--star:#f5b301}
@@ -66,6 +66,11 @@ ol.exec{margin:0;padding-left:20px} ol.exec li{margin-bottom:6px;font-size:14px}
 .badge.P1{background:var(--p1);color:#fff} .badge.P2{background:var(--p2);color:#fff} .badge.P3{background:var(--p3);color:#fff}
 .badge.보류,.badge.제외{background:#ddd;color:#555}
 .badge.new{background:#e3f2fd;color:#0d47a1} .badge.chg{background:#fff3e0;color:#e65100} .badge.watch{background:#e8f5e9;color:#1b5e20}
+.item.read{opacity:.62} .item .chk{position:absolute;bottom:10px;right:12px;font-size:12px;color:var(--ok);font-weight:700}
+.day{background:var(--card);border-radius:12px;margin-bottom:8px;padding:10px 12px}
+.day summary{cursor:pointer;font-weight:700;font-size:15px;list-style:none} .day summary small{font-weight:400;color:var(--sub)}
+.day .item{box-shadow:none;border:1px solid var(--line)}
+.field{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;margin:6px 0 10px}
 .badge.dd{background:#fdecea;color:var(--bad)} .badge.dd.soon{background:var(--bad);color:#fff} .badge.closed{background:#eee;color:#777}
 .empty{color:var(--sub);text-align:center;padding:18px 0;font-size:14px}
 
@@ -94,7 +99,7 @@ table.src{width:100%;border-collapse:collapse;font-size:13.5px} table.src td{bor
 
 <section id="lock" class="hide">
  <div class="box">
-  <h1>공고 모니터</h1>
+  <h1>공고 알리미</h1>
   <p>PC에서 정한 앱 비밀번호를 입력하세요.</p>
   <form id="lockform" autocomplete="off">
    <input id="pw" type="password" placeholder="앱 비밀번호" autocomplete="current-password" required>
@@ -106,19 +111,20 @@ table.src{width:100%;border-collapse:collapse;font-size:13.5px} table.src td{bor
 </section>
 
 <div id="app" class="hide">
- <header class="top"><h1 id="htitle">공고 모니터</h1><div class="meta" id="hmeta"></div></header>
+ <header class="top"><h1 id="htitle">공고 알리미</h1><div class="meta" id="hmeta"></div></header>
  <main id="view"></main>
  <nav class="tabs">
   <a href="#/today" data-tab="today"><span class="ic">☀️</span>오늘</a>
   <a href="#/all" data-tab="all"><span class="ic">📋</span>전체 공고</a>
+  <a href="#/box" data-tab="box"><span class="ic">🗂️</span>보관함</a>
   <a href="#/star" data-tab="star"><span class="ic">⭐</span>관심</a>
-  <a href="#/more" data-tab="more"><span class="ic">⚙️</span>상태·설정</a>
+  <a href="#/more" data-tab="more"><span class="ic">⚙️</span>설정</a>
  </nav>
 </div>
 
 <script>
 'use strict';
-const PW_KEY = 'fdm.pw', STAR_KEY = 'fdm.star', MEMO_KEY = 'fdm.memo', CACHE_KEY = 'fdm.cache';
+const PW_KEY = 'fdm.pw', STAR_KEY = 'fdm.star', MEMO_KEY = 'fdm.memo', CACHE_KEY = 'fdm.cache', READ_KEY = 'fdm.read', PUSH_KEY = 'fdm.push';
 let DATA = null, BYID = new Map();
 const S = {q: '', chip: 'open', stage: '', field: '', sort: 'pri'};
 
@@ -126,7 +132,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-let STARS = new Set(load(STAR_KEY, [])), MEMOS = load(MEMO_KEY, {});
+let STARS = new Set(load(STAR_KEY, [])), MEMOS = load(MEMO_KEY, {}), READ = new Set(load(READ_KEY, []));
+const markRead = ids => { ids.forEach(i => READ.add(i)); save(READ_KEY, [...READ].slice(-20000)); };
 
 function toast(t) {
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d);
@@ -170,7 +177,7 @@ async function openApp(pw, remember) {
   DATA = data; DATA.offline = offline;
   BYID = new Map(DATA.notices.map(x => [x.id, x]));
   $('#lock').classList.add('hide'); $('#app').classList.remove('hide');
-  $('#htitle').textContent = (DATA.company || '') + ' 공고 모니터';
+  $('#htitle').textContent = (DATA.company || '') + ' 공고 알리미';
   $('#hmeta').textContent = '마지막 수집 ' + DATA.generated_at + (offline ? ' · 오프라인(저장된 자료)' : '');
   route();
 }
@@ -214,7 +221,7 @@ function ddBadge(x) {
 }
 function itemHtml(x) {
   const st = STARS.has(x.id);
-  return `<a class="item" href="#/n/${x.id}">
+  return `<a class="item ${READ.has(x.id) ? 'read' : ''}" href="#/n/${x.id}">${READ.has(x.id) ? '<span class="chk">✓ 확인</span>' : ''}
    <span class="st ${st ? 'on' : ''}">${st ? '★' : '☆'}</span>
    <div class="row" style="margin:0">${x.priority ? `<span class="badge ${esc(x.priority)}">${esc(x.priority)}</span>` : ''}
     ${x.is_new ? '<span class="badge new">새 공고</span>' : ''}${x.changes && x.changes.length ? '<span class="badge chg">변경</span>' : ''}
@@ -235,7 +242,7 @@ function staleHours() {
 function staleBanner() {
   const h = staleHours();
   if (h < 26) return '';
-  return `<div class="banner">⚠ 자료가 ${h < 48 ? Math.floor(h) + '시간' : Math.floor(h / 24) + '일'}째 갱신되지 않았습니다. 수집 서버가 멈췄을 수 있습니다(설치안내서 '문제 해결' 참고).</div>`;
+  return `<div class="banner">⚠ 자료가 ${h < 48 ? Math.floor(h) + '시간' : Math.floor(h / 24) + '일'}째 갱신되지 않았습니다. 수집하는 PC가 꺼져 있었거나 예약 실행이 멈췄을 수 있습니다.</div>`;
 }
 function vToday() {
   const D = DATA, N = D.notices;
@@ -251,8 +258,9 @@ function vToday() {
     <a class="stat" href="#/all?chip=soon"><b>${soon.length}</b><span>3일 내 마감</span></a>
    </div>
    <div class="note">${esc(D.det_note)}</div></div>
+  ${pushBanner()}
   <div class="card"><h2>핵심 요약</h2><ol class="exec">${D.exec.map(l => `<li>${esc(l)}</li>`).join('')}</ol>
-   <div style="margin-top:10px"><button class="btn light small" onclick="shareText(DATA.kakao,'카카오톡 요약')">💬 카카오톡으로 요약 공유</button></div></div>
+   <div style="margin-top:10px"><button class="btn light small" onclick="shareText(DATA.kakao,'오늘 공고 요약')">💬 요약 공유(메신저·메일)</button></div></div>
   <div class="card"><h2>우선 검토 <small>${top.length}건</small></h2>${list(top, '우선 검토 대상이 없습니다.')}</div>
   <div class="card"><h2>마감 임박(3일 이내) <small>${soon.length}건</small></h2>${list(soon, '3일 안에 마감되는 공고가 없습니다.')}</div>
   <div class="card"><h2>오늘 새 공고 <small>${fresh.length}건</small></h2>${list(fresh.slice(0, 30), '오늘 새로 올라온 공고가 없습니다.')}
@@ -355,6 +363,7 @@ function vDetail(id) {
 }
 function bindDetail(id) {
   const x = BYID.get(id); if (!x) return;
+  markRead([id]);   // 공고를 열어 보면 '확인'으로 표시
   $('#starbtn').addEventListener('click', () => {
     STARS.has(id) ? STARS.delete(id) : STARS.add(id); save(STAR_KEY, [...STARS]);
     $('#starbtn').textContent = STARS.has(id) ? '★ 관심 해제' : '☆ 관심 표시';
@@ -367,24 +376,111 @@ function bindDetail(id) {
   });
 }
 
+/* ---------- 받은 공고 보관함(날짜별) ---------- */
+function vBox() {
+  const days = new Map();
+  DATA.notices.forEach(x => { const d = String(x.first_seen || '').slice(0, 10); if (!d) return; if (!days.has(d)) days.set(d, []); days.get(d).push(x); });
+  const keys = [...days.keys()].sort().reverse();
+  const unread = a => a.filter(x => !READ.has(x.id)).length;
+  return `<div class="card"><h2>받은 공고 보관함 <small>처음 받은 날짜별 · 최근 ${DATA.keep_days || 90}일</small></h2>
+   <div class="note" style="margin:0">공고를 열어 보면 '✓ 확인'으로 표시됩니다. 확인 표시는 이 휴대폰에만 저장됩니다.</div></div>
+   ${keys.map((k, i) => { const a = days.get(k).sort(byPri), u = unread(a);
+     return `<details class="day" ${i === 0 ? 'open' : ''} data-day="${esc(k)}"><summary>${esc(k)} <small>· ${a.length}건${u ? ` · 안 본 공고 <b style="color:var(--bad)">${u}</b>` : ' · 모두 확인'}</small></summary>
+      <div class="dlist"></div>
+      ${u ? `<button class="btn light small" data-allread="${esc(k)}" style="margin-top:6px">이 날짜 모두 확인으로 표시</button>` : ''}</details>`; }).join('')
+     || '<div class="card empty">아직 받은 공고가 없습니다.</div>'}`;
+}
+function bindBox() {
+  const fill = det => {   // 펼칠 때만 목록을 그린다(공고가 많아도 빠르게)
+    const box = det.querySelector('.dlist'); if (box.dataset.done) return;
+    const k = det.dataset.day;
+    box.innerHTML = list(DATA.notices.filter(x => String(x.first_seen || '').slice(0, 10) === k).sort(byPri).slice(0, 200), '');
+    box.dataset.done = '1';
+  };
+  document.querySelectorAll('details.day').forEach(d => { if (d.open) fill(d); d.addEventListener('toggle', () => d.open && fill(d)); });
+  document.querySelectorAll('[data-allread]').forEach(b => b.addEventListener('click', () => {
+    markRead(DATA.notices.filter(x => String(x.first_seen || '').slice(0, 10) === b.dataset.allread).map(x => x.id));
+    toast('모두 확인으로 표시했습니다'); route();
+  }));
+}
+
+/* ---------- 앱 알림(웹 푸시) ---------- */
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushState = () => load(PUSH_KEY, null);
+function pushBanner() {
+  if (!DATA.push || pushState()) return '';
+  return `<div class="card" style="border-left:4px solid var(--navy)"><h2>🔔 매일 아침 알림 받기</h2>
+   <div class="note" style="margin:0 0 8px">새 공고가 올라오면 이 휴대폰으로 알림을 받습니다.</div>
+   <a class="btn small" href="#/more">알림 켜러 가기</a></div>`;
+}
+function pushCard() {
+  if (!DATA.push) return `<div class="card"><h2>🔔 앱 알림</h2><div style="font-size:14px">PC에서 알리미 앱 알림 설정이 아직 끝나지 않았습니다.</div></div>`;
+  const st = pushState();
+  let body;
+  if (st) body = `<p style="margin:0 0 8px;font-size:14px">이 휴대폰(<b>${esc(st.name)}</b>)은 알림을 받도록 등록했습니다.<br><small style="color:var(--sub)">등록 요청: ${esc(st.at)} · PC 웹사이트가 켜져 있으면 1~2분 안에 "알림 등록 완료" 알림이 옵니다. 오지 않으면 '다시 등록'을 누르세요.</small></p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn light" onclick="pushOn(true)">다시 등록</button><button class="btn light" onclick="pushOff()">알림 끄기</button></div>`;
+  else if (isIOS && !standalone) body = `<p style="margin:0;font-size:14px">아이폰은 <b>홈 화면에 추가한 앱</b>에서만 알림을 켤 수 있습니다. 아래 '홈 화면에 앱 추가'를 먼저 한 뒤, 홈 화면의 아이콘으로 앱을 열어 여기서 알림을 켜 주세요. (iOS 16.4 이상)</p>`;
+  else if (!pushSupported()) body = `<p style="margin:0;font-size:14px">이 브라우저는 앱 알림을 지원하지 않습니다. 갤럭시는 Chrome이나 삼성 인터넷, 아이폰은 Safari에서 홈 화면에 추가해 주세요.</p>`;
+  else body = `<label style="font-size:14px">이 휴대폰 이름(PC에 표시됨)</label><input class="field" id="pname" placeholder="예: 최준강 휴대폰" maxlength="30">
+    <button class="btn wide" id="pushbtn" onclick="pushOn()">🔔 알림 켜기</button>`;
+  return `<div class="card"><h2>🔔 앱 알림</h2>${body}</div>`;
+}
+function b64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+const toB64 = u8 => btoa(String.fromCharCode(...new Uint8Array(u8)));
+async function encryptForPC(obj, pw) {   // PC 프로그램(mobile.decrypt_json)이 풀 수 있는 형식
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-512'}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
+  const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(obj)));
+  return {v: 1, alg: 'AES-256-GCM', kdf: 'PBKDF2-SHA512', iter: 210000, salt: toB64(salt), iv: toB64(iv), ct: toB64(ct)};
+}
+async function sendToPC(obj) {
+  const pw = sessionStorage.getItem(PW_KEY) || localStorage.getItem(PW_KEY);
+  const r = await fetch(DATA.push.reg, {method: 'POST', body: JSON.stringify(await encryptForPC(obj, pw))});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+async function pushOn(again) {
+  const btn = $('#pushbtn'); if (btn) { btn.disabled = true; btn.textContent = '켜는 중...'; }
+  try {
+    const name = again ? (pushState() || {}).name : (($('#pname') || {}).value || '').trim() || '이름 없는 휴대폰';
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('알림 권한을 허용해야 합니다. 휴대폰 설정에서 이 앱의 알림을 켜 주세요'); return; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(DATA.push.key)});
+    const j = sub.toJSON();
+    await sendToPC({t: 'sub', name, sub: {endpoint: j.endpoint, keys: j.keys}, at: new Date().toISOString()});
+    save(PUSH_KEY, {name, endpoint: j.endpoint, at: new Date().toLocaleString('ko-KR')});
+    toast('알림 등록을 요청했습니다'); route();
+  } catch (e) { toast('알림을 켜지 못했습니다: ' + (e && e.message || e)); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = '🔔 알림 켜기'; } }
+}
+async function pushOff() {
+  try {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    if (sub) { const j = sub.toJSON(); await sendToPC({t: 'unsub', sub: {endpoint: j.endpoint, keys: j.keys}}).catch(() => {}); await sub.unsubscribe(); }
+  } catch (e) { /* 이미 꺼져 있음 */ }
+  localStorage.removeItem(PUSH_KEY); toast('이 휴대폰의 알림을 껐습니다'); route();
+}
+
 function vMore() {
   const D = DATA;
-  return `${staleBanner()}<div class="card"><h2>기관별 수집 결과 <small>${esc(D.generated_at)}</small></h2>
+  return `${staleBanner()}${pushCard()}<div class="card"><h2>기관별 수집 결과 <small>${esc(D.generated_at)}</small></h2>
    <table class="src">${D.sources.map(s => `<tr><td>${esc(s.name)}</td><td class="s-${esc(s.status)}">${esc(s.label)}${s.status === 'success' || s.status === 'partial' ? ` · ${s.kept ?? 0}건` : ''}
     ${s.error ? `<br><small style="color:var(--sub)">${esc(s.error)}</small>` : ''}</td></tr>`).join('')}</table>
    <div class="note">${esc(D.det_note)}</div></div>
   <div class="card"><h2>앱 사용</h2>
-   <p style="margin:0 0 10px;font-size:14px">자료는 매일 아침 7시 수집이 끝나면 자동으로 바뀝니다(서버에서 수집, PC는 꺼져 있어도 됨). 앱을 다시 열거나 아래 버튼을 누르면 최신 자료를 받습니다.</p>
+   <p style="margin:0 0 10px;font-size:14px">자료는 매일 아침 7시 PC에서 수집이 끝나면 자동으로 바뀝니다. 앱을 다시 열거나 아래 버튼을 누르면 최신 자료를 받습니다.</p>
    <div style="display:grid;gap:8px">
     <button class="btn" onclick="reload()">🔄 최신 자료 다시 받기</button>
-    <button class="btn light" onclick="shareText(DATA.kakao,'카카오톡 요약')">💬 오늘 요약 공유</button>
     <button class="btn light" onclick="lockNow()">🔒 잠그기(비밀번호 지우기)</button>
    </div></div>
   <div class="card"><h2>홈 화면에 앱 추가</h2><div style="font-size:14px">
    <b>아이폰</b>: Safari에서 이 페이지를 열고 아래쪽 공유 버튼(□↑) → <b>홈 화면에 추가</b><br>
    <b>갤럭시</b>: Chrome 또는 삼성 인터넷에서 오른쪽 위 메뉴(⋮ 또는 ≡) → <b>홈 화면에 추가</b> 또는 <b>앱 설치</b></div></div>
-  <div class="card"><h2>새 공고 알림</h2><div style="font-size:14px">
-   휴대폰에 <b>ntfy</b> 앱(무료)을 설치하고, 설정할 때 받은 알림 주제 이름을 구독하면 매일 새 공고가 있을 때 알림이 옵니다. 알림을 누르면 이 앱이 열립니다.</div></div>`;
+`;
 }
 
 async function shareText(text, title) {
@@ -415,6 +511,7 @@ function route() {
   else if (tab === 'all') { html = vAll(params); after = bindAll; }
   else if (tab === 'star') html = vStar();
   else if (tab === 'more') html = vMore();
+  else if (tab === 'box') { html = vBox(); after = bindBox; }
   else { tab = 'today'; html = vToday(); }
   $('#view').innerHTML = html;
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
