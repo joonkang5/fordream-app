@@ -1,7 +1,7 @@
 {
-  "name": "공고 모니터",
-  "short_name": "공고모니터",
-  "description": "매일 아침 수집한 사업공고를 휴대폰에서 봅니다.",
+  "name": "공고 알리미",
+  "short_name": "공고알리미",
+  "description": "매일 아침 새 사업공고 알림과 받은 공고 보관함",
   "start_url": "./#/today",
   "scope": "./",
   "display": "standalone",
