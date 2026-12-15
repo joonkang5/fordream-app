@@ -100,9 +100,9 @@ table.src{width:100%;border-collapse:collapse;font-size:13.5px} table.src td{bor
 <section id="lock" class="hide">
  <div class="box">
   <h1>공고 알리미</h1>
-  <p>PC에서 정한 앱 비밀번호를 입력하세요.</p>
+  <p>받은 <b>초대 링크</b>를 누르면 바로 열립니다.<br><small>홈 화면 앱에서 처음 열 때는 초대 링크를 길게 눌러 복사한 뒤 아래 칸에 붙여넣으세요(비밀번호를 넣어도 됩니다).</small></p>
   <form id="lockform" autocomplete="off">
-   <input id="pw" type="password" placeholder="앱 비밀번호" autocomplete="current-password" required>
+   <input id="pw" type="password" placeholder="초대 링크 붙여넣기 또는 앱 비밀번호" autocomplete="current-password" required>
    <label><input id="remember" type="checkbox" checked> 이 휴대폰에서 비밀번호 기억</label>
    <button class="btn wide" type="submit" id="unlockbtn">열기</button>
    <div class="msg" id="lockmsg"></div>
@@ -182,6 +182,13 @@ async function openApp(pw, remember) {
   route();
 }
 
+// 초대 링크: https://…/fordream-app/#k=<앱 비밀번호>. '#' 뒤는 서버로 전송되지 않고 이 휴대폰 안에서만 쓰인다.
+function keyFromText(t) {
+  t = String(t || '').trim();
+  const i = t.indexOf('#k=');
+  if (i < 0) return t;
+  try { return decodeURIComponent(t.slice(i + 3).split('&')[0]); } catch { return t.slice(i + 3); }
+}
 function showLock(msg) {
   $('#app').classList.add('hide'); $('#lock').classList.remove('hide');
   $('#lockmsg').textContent = msg || '';
@@ -190,7 +197,7 @@ function showLock(msg) {
 $('#lockform').addEventListener('submit', async ev => {
   ev.preventDefault();
   const btn = $('#unlockbtn'); btn.disabled = true; btn.textContent = '여는 중...';
-  try { await openApp($('#pw').value, $('#remember').checked); $('#pw').value = ''; }
+  try { await openApp(keyFromText($('#pw').value), $('#remember').checked); $('#pw').value = ''; }
   catch (e) { $('#lockmsg').textContent = (e && e.name === 'OperationError') ? '비밀번호가 맞지 않습니다.'
       : (e && e.message === 'UNSUPPORTED') ? '휴대폰 소프트웨어가 오래되었습니다. iOS 16.4 이상 또는 최신 Chrome으로 업데이트하세요.'
       : '자료를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; }
@@ -242,7 +249,13 @@ function staleHours() {
 function staleBanner() {
   const h = staleHours();
   if (h < 26) return '';
-  return `<div class="banner">⚠ 자료가 ${h < 48 ? Math.floor(h) + '시간' : Math.floor(h / 24) + '일'}째 갱신되지 않았습니다. 수집하는 PC가 꺼져 있었거나 예약 실행이 멈췄을 수 있습니다.</div>`;
+  return `<div class="banner">⚠ 자료가 ${h < 48 ? Math.floor(h) + '시간' : Math.floor(h / 24) + '일'}째 갱신되지 않았습니다. ${isCloud() ? 'GitHub 서버 실행이 멈췄을 수 있습니다. 설정 → 원격 조작에서 \'지금 수집\'을 요청해 보세요.' : '수집하는 PC가 꺼져 있었거나 예약 실행이 멈췄을 수 있습니다.'}</div>`;
+}
+function alertsCard() {
+  const A = DATA.alerts || [];
+  if (!A.length) return '';
+  return `<div class="card"><details><summary style="font-weight:700;cursor:pointer">🔔 최근 알림 <small style="color:var(--sub)">${A.length}건 · 휴대폰이 꺼져 있던 동안의 알림도 여기서 확인</small></summary>
+   ${A.slice(0, 15).map(a => `<a class="item" href="${esc(a.url.replace('./', ''))}"><div style="font-size:13px;color:var(--sub)">${esc(a.at)}</div><b>${esc(a.title)}</b><div style="font-size:13px;white-space:pre-line">${esc(a.body)}</div></a>`).join('')}</details></div>`;
 }
 function vToday() {
   const D = DATA, N = D.notices;
@@ -250,7 +263,7 @@ function vToday() {
   const soon = N.filter(x => isOpen(x) && daysLeft(x) !== null && daysLeft(x) >= 0 && daysLeft(x) <= 3).sort((a, b) => daysLeft(a) - daysLeft(b));
   const fresh = N.filter(x => x.is_new).sort(byPri);
   const chg = N.filter(x => x.changes && x.changes.length && !x.is_new);
-  return `${D.sample ? '<div class="banner">⚠ 테스트 샘플 자료입니다. 실제 공고가 아닙니다.</div>' : ''}${staleBanner()}
+  return `${D.sample ? '<div class="banner">⚠ 테스트 샘플 자료입니다. 실제 공고가 아닙니다.</div>' : ''}${staleBanner()}${alertsCard()}
   <div class="card"><h2>${esc(D.day)} 요약 <small>${D.determinate ? '' : '⚠ 결과 미확정'}</small></h2>
    <div class="stats">
     <a class="stat" href="#/all?chip=new"><b>${D.counts.new}</b><span>새 공고</span></a>
@@ -419,13 +432,45 @@ function pushCard() {
   if (!DATA.push) return `<div class="card"><h2>🔔 앱 알림</h2><div style="font-size:14px">PC에서 알리미 앱 알림 설정이 아직 끝나지 않았습니다.</div></div>`;
   const st = pushState();
   let body;
-  if (st) body = `<p style="margin:0 0 8px;font-size:14px">이 휴대폰(<b>${esc(st.name)}</b>)은 알림을 받도록 등록했습니다.<br><small style="color:var(--sub)">등록 요청: ${esc(st.at)} · PC 웹사이트가 켜져 있으면 1~2분 안에 "알림 등록 완료" 알림이 옵니다. 오지 않으면 '다시 등록'을 누르세요.</small></p>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn light" onclick="pushOn(true)">다시 등록</button><button class="btn light" onclick="pushOff()">알림 끄기</button></div>`;
-  else if (isIOS && !standalone) body = `<p style="margin:0;font-size:14px">아이폰은 <b>홈 화면에 추가한 앱</b>에서만 알림을 켤 수 있습니다. 아래 '홈 화면에 앱 추가'를 먼저 한 뒤, 홈 화면의 아이콘으로 앱을 열어 여기서 알림을 켜 주세요. (iOS 16.4 이상)</p>`;
+  const wait = isCloud() ? '서버가 10~20분 안에' : 'PC 웹사이트가 켜져 있으면 1~2분 안에';
+  if (st) body = `<p style="margin:0 0 8px;font-size:14px">이 휴대폰(<b>${esc(st.name)}</b>)은 알림을 받도록 등록했습니다.<br><small style="color:var(--sub)">등록 요청: ${esc(st.at)} · ${wait} "알림 등록 완료" 알림이 옵니다. 오지 않으면 '다시 등록'을 누르세요.</small></p>
+    <button class="btn wide" onclick="remote('test')">🔔 이 휴대폰으로 시험 알림</button>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="btn light" onclick="pushOn(true)">다시 등록</button><button class="btn light" onclick="pushOff()">알림 끄기</button></div>
+    <div class="note">시험 알림은 이 휴대폰에만 갑니다. ${isCloud() ? '서버가 10~20분 안에' : 'PC 웹사이트가 켜져 있으면 1~2분 안에'} 보냅니다.</div>`;
+  else if (isIOS && !standalone) body = `<p style="margin:0;font-size:14px">아이폰은 <b>홈 화면에 추가한 앱</b>에서만 알림을 켤 수 있습니다. 아래 '홈 화면에 앱 추가'를 먼저 한 뒤, 홈 화면의 아이콘으로 앱을 열어 여기서 알림을 켜 주세요. (iOS 16.4 이상)<br><small>홈 화면 앱을 처음 열면 한 번만 초대 링크를 붙여넣어야 합니다(아이폰은 사파리와 홈 화면 앱의 저장 공간이 따로라서).</small></p>`;
   else if (!pushSupported()) body = `<p style="margin:0;font-size:14px">이 브라우저는 앱 알림을 지원하지 않습니다. 갤럭시는 Chrome이나 삼성 인터넷, 아이폰은 Safari에서 홈 화면에 추가해 주세요.</p>`;
   else body = `<label style="font-size:14px">이 휴대폰 이름(PC에 표시됨)</label><input class="field" id="pname" placeholder="예: 최준강 휴대폰" maxlength="30">
     <button class="btn wide" id="pushbtn" onclick="pushOn()">🔔 알림 켜기</button>`;
   return `<div class="card"><h2>🔔 앱 알림</h2>${body}</div>`;
+}
+const isCloud = () => !!(DATA.server && DATA.server.cloud);
+const REQ_KEY = 'fdm.req';
+function remoteCard() {
+  if (!isCloud() || !DATA.push) return '';
+  const S = DATA.server, last = load(REQ_KEY, null);
+  return `<div class="card"><h2>🛰️ 원격 조작 <small>GitHub 서버</small></h2>
+   <p style="margin:0 0 10px;font-size:14px">PC와 휴대폰이 꺼져 있어도 서버가 매일 <b>${esc(S.schedule)}</b>(한국시간) 이후 수집하고 알림을 보냅니다.<br>
+   <small style="color:var(--sub)">마지막 수집 ${esc(DATA.generated_at)}${S.last_auto ? ` · 최근 자동 수집: 예약 ${esc(S.last_auto.scheduled.slice(11))} → 실제 시작 ${esc(S.last_auto.started.slice(11))}(${esc(S.last_auto.scheduled.slice(0, 10))})` : ''} · 요청은 서버가 10분마다 확인해 처리합니다(보통 10~20분).</small></p>
+   <div style="display:grid;gap:8px">
+    <button class="btn" onclick="remote('run')">▶ 지금 수집 요청</button>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" ${S.push_when_empty ? 'checked' : ''} onchange="remote('set', {k: 'push_when_empty', v: this.checked})"> 새 공고가 없는 날도 알림 받기</label>
+    <label style="font-size:14px">매일 자동 수집 시각
+     <select class="field" onchange="remote('set', {k: 'schedule_time_kst', v: this.value})">${(S.choices || []).map(c => `<option ${c === S.schedule ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+   </div>${last ? `<div class="note">마지막 요청: ${esc(last.label)} · ${esc(last.at)}</div>` : ''}</div>`;
+}
+async function remote(c, extra) {
+  const labels = {run: '지금 수집', test: '시험 알림', set: '설정 변경'};
+  try {
+    const msg = {t: 'cmd', c, id: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''), ts: new Date().toISOString(), from: (pushState() || {}).name || '휴대폰', ...(extra || {})};
+    if (c === 'test') {
+      const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (!sub) { toast('먼저 위에서 알림을 켜 주세요'); return; }
+      const j = sub.toJSON(); msg.sub = {endpoint: j.endpoint, keys: j.keys};
+    }
+    await sendToPC(msg);
+    save(REQ_KEY, {label: labels[c] || c, at: new Date().toLocaleString('ko-KR')});
+    toast(`${labels[c] || c} 요청을 보냈습니다. 10~20분 안에 처리됩니다`); route();
+  } catch (e) { toast('요청을 보내지 못했습니다: ' + (e && e.message || e)); }
 }
 function b64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
 const toB64 = u8 => btoa(String.fromCharCode(...new Uint8Array(u8)));
@@ -467,12 +512,12 @@ async function pushOff() {
 
 function vMore() {
   const D = DATA;
-  return `${staleBanner()}${pushCard()}<div class="card"><h2>기관별 수집 결과 <small>${esc(D.generated_at)}</small></h2>
+  return `${staleBanner()}${pushCard()}${remoteCard()}<div class="card"><h2>기관별 수집 결과 <small>${esc(D.generated_at)}</small></h2>
    <table class="src">${D.sources.map(s => `<tr><td>${esc(s.name)}</td><td class="s-${esc(s.status)}">${esc(s.label)}${s.status === 'success' || s.status === 'partial' ? ` · ${s.kept ?? 0}건` : ''}
     ${s.error ? `<br><small style="color:var(--sub)">${esc(s.error)}</small>` : ''}</td></tr>`).join('')}</table>
    <div class="note">${esc(D.det_note)}</div></div>
   <div class="card"><h2>앱 사용</h2>
-   <p style="margin:0 0 10px;font-size:14px">자료는 매일 아침 7시 PC에서 수집이 끝나면 자동으로 바뀝니다. 앱을 다시 열거나 아래 버튼을 누르면 최신 자료를 받습니다.</p>
+   <p style="margin:0 0 10px;font-size:14px">자료는 매일 아침 ${esc((D.server || {}).schedule || '07:00')} ${isCloud() ? 'GitHub 서버' : 'PC'}에서 수집이 끝나면 자동으로 바뀝니다. 앱을 다시 열거나 아래 버튼을 누르면 최신 자료를 받습니다.</p>
    <div style="display:grid;gap:8px">
     <button class="btn" onclick="reload()">🔄 최신 자료 다시 받기</button>
     <button class="btn light" onclick="lockNow()">🔒 잠그기(비밀번호 지우기)</button>
@@ -525,11 +570,20 @@ document.addEventListener('visibilitychange', () => {
 });
 
 (async function start() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // 앱이 열려 있을 때 알림을 누르면 서비스워커가 알려 준 공고로 이동
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) location.hash = e.data.go; });
+  }
   if (!window.crypto || !crypto.subtle) { showLock('이 브라우저는 지원되지 않습니다. 최신 Safari나 Chrome으로 여세요.'); return; }
-  const pw = sessionStorage.getItem(PW_KEY) || localStorage.getItem(PW_KEY);
+  let pw = sessionStorage.getItem(PW_KEY) || localStorage.getItem(PW_KEY), remember = !!localStorage.getItem(PW_KEY);
+  if (location.hash.startsWith('#k=')) {
+    // 초대 링크로 열림 → 비밀번호 입력 없이 열고 이 휴대폰에 기억. 주소창에서는 바로 지운다.
+    pw = keyFromText(location.hash); remember = true;
+    history.replaceState(null, '', location.pathname + location.search + '#/today');
+  }
   if (!pw) { showLock(); return; }
-  try { window._lastLoad = Date.now(); await openApp(pw, !!localStorage.getItem(PW_KEY)); }
+  try { window._lastLoad = Date.now(); await openApp(pw, remember); }
   catch (e) {
     if (e && e.name === 'OperationError') { localStorage.removeItem(PW_KEY); showLock('비밀번호가 바뀌었습니다. 새 비밀번호를 입력하세요.'); }
     else showLock('자료를 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
