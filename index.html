@@ -140,6 +140,11 @@ async function decrypt(env, pw) {
   const key = await crypto.subtle.deriveKey({name: 'PBKDF2', salt: b64(env.salt), iterations: env.iter, hash: 'SHA-512'},
     base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
   const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(env.iv)}, key, b64(env.ct));
+  if (env.z === 'gzip') {
+    if (!window.DecompressionStream) throw new Error('UNSUPPORTED');
+    const text = await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return JSON.parse(text);
+  }
   return JSON.parse(new TextDecoder().decode(pt));
 }
 
@@ -179,7 +184,9 @@ $('#lockform').addEventListener('submit', async ev => {
   ev.preventDefault();
   const btn = $('#unlockbtn'); btn.disabled = true; btn.textContent = '여는 중...';
   try { await openApp($('#pw').value, $('#remember').checked); $('#pw').value = ''; }
-  catch (e) { $('#lockmsg').textContent = (e && e.name === 'OperationError') ? '비밀번호가 맞지 않습니다.' : '자료를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; }
+  catch (e) { $('#lockmsg').textContent = (e && e.name === 'OperationError') ? '비밀번호가 맞지 않습니다.'
+      : (e && e.message === 'UNSUPPORTED') ? '휴대폰 소프트웨어가 오래되었습니다. iOS 16.4 이상 또는 최신 Chrome으로 업데이트하세요.'
+      : '자료를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; }
   btn.disabled = false; btn.textContent = '열기';
 });
 
